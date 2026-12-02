@@ -24,7 +24,9 @@ module RuboCop
         # or a hash or array holding nothing but those - and only when the spec invokes them (`call`, `.()`, `[]`,
         # `yield`, after a `curry` or after reading one element of the collection). A callable handed to the unit
         # under test is data, like a string or a number: the spec never calls it, production code does. A callable
-        # that a method returns is the unit under test itself, and calling it is the test.
+        # that a method returns is the unit under test itself, and calling it is the test. A block that only hands its
+        # parameters over to the callable (`middleware.call(job) { execution.call }`) is the same as passing it with
+        # `&`, so the object receiving the block is the one calling it.
         #
         # @example
         #   # bad - the records differ by a parameter
@@ -60,6 +62,19 @@ module RuboCop
         #   it { expect(query_count { get orders_path }).to be <= 3 }
         #
         # @example
+        #   # bad - the subject defers a call to the unit under test
+        #
+        #   subject(:query) { -> { described_class.call } }
+        #
+        #   it { expect { query.call }.not_to raise_error }
+        #
+        #   # good - the unit is the subject, and the example calls it
+        #
+        #   subject(:query) { described_class.new }
+        #
+        #   it { expect { query.call }.not_to raise_error }
+        #
+        # @example
         #   # good - the callable is handed to the unit under test, which is the one calling it
         #
         #   subject(:report) { Report.new(rows:, formatter:) }
@@ -73,8 +88,9 @@ module RuboCop
                 '(a trait for the shared state, a transient for the parameter) and create each record where it is ' \
                 'read. If it builds one premise in different flavours, declare one `let` per context or one trait ' \
                 'per flavour. If it measures or computes something during the example, extract a helper to ' \
-                '`spec/support`. Do not replace it with a `def` in the spec, a `before` that stores it, or a hash ' \
-                'of builders.'
+                '`spec/support`. If it defers a call to the unit under test, make the unit the subject and call ' \
+                'the method in the example. Do not replace it with a `def` in the spec, a `before` that stores it, ' \
+                'or a hash of builders.'
 
           # `.()` is `call` in the AST.
           INVOKERS = %i[call [] yield].freeze
@@ -176,7 +192,7 @@ module RuboCop
 
           def invoked?(name, kind, scopes)
             scopes.any? do |scope|
-              scope.each_node(:call).any? { |node| invocation?(node, name, kind) }
+              scope.each_node(:call).any? { |node| invocation?(node, name, kind) && !forwarded_block?(node) }
             end
           end
 
@@ -189,6 +205,28 @@ module RuboCop
               premise_reference?(receiver, name) || read_from_premise?(receiver, name, CURRY)
             else
               read_from_premise?(receiver, name, ELEMENT_READERS)
+            end
+          end
+
+          # `middleware.call(job) { execution.call }` and `rows.map { |row| builder.(row) }` hand the callable to
+          # another object, as `&execution` and `&builder` would: the spec does not call it, the object does. A block
+          # handed to a receiverless call - a helper such as `query_count { report.call }`, or `expect { ... }` -
+          # still has the spec calling it.
+          def forwarded_block?(invocation)
+            block = invocation.parent
+
+            return false unless block.block_type? && block.body.equal?(invocation) && block.receiver
+
+            forwards_parameters?(block, invocation.arguments)
+          end
+
+          def forwards_parameters?(block, arguments)
+            parameters = block.arguments.children
+
+            return false unless parameters.all?(&:arg_type?) && parameters.size == arguments.size
+
+            parameters.zip(arguments).all? do |parameter, argument|
+              argument.lvar_type? && argument.children.first == parameter.name
             end
           end
         end

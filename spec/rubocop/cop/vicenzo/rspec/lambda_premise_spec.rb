@@ -253,6 +253,34 @@ RSpec.describe RuboCop::Cop::Vicenzo::RSpec::LambdaPremise, :rspec_config do
         end
       end
 
+      context 'but the spec only forwards it as a block to another object' do
+        context 'and the block takes no parameters' do
+          it 'registers no offense' do
+            expect_no_offenses(<<~RUBY)
+              describe BotPredictionRetryMetrics do
+                subject(:middleware) { described_class.new }
+
+                let(:execution) { -> { :unchanged } }
+
+                it { expect(middleware.call(nil, job, 'bot_prediction_retry') { execution.call }).to eq(:unchanged) }
+              end
+            RUBY
+          end
+        end
+
+        context 'and the block hands its parameters over in order' do
+          it 'registers no offense' do
+            expect_no_offenses(<<~RUBY)
+              describe Row do
+                let(:builder) { ->(name, index) { build(:row, name: name, position: index) } }
+
+                it { expect(%w[ada grace].each_with_index.map { |name, index| builder.(name, index) }).to all(be_valid) }
+              end
+            RUBY
+          end
+        end
+      end
+
       context 'and the spec invokes it' do
         context 'and the literal is a stabby lambda with braces' do
           it 'registers an offense on the premise definition' do
@@ -396,7 +424,7 @@ RSpec.describe RuboCop::Cop::Vicenzo::RSpec::LambdaPremise, :rspec_config do
             expect_offense(<<~RUBY)
               describe Shipment do
                 let(:builder) { ->(status) { create(:shipment, status: status) } }
-                ^^^^^^^^^^^^^ `builder` is a method dressed as a premise: a premise declares a value, it does not build one on demand. If the records it builds differ only by a parameter, move that variation into the factory (a trait for the shared state, a transient for the parameter) and create each record where it is read. If it builds one premise in different flavours, declare one `let` per context or one trait per flavour. If it measures or computes something during the example, extract a helper to `spec/support`. Do not replace it with a `def` in the spec, a `before` that stores it, or a hash of builders.
+                ^^^^^^^^^^^^^ `builder` is a method dressed as a premise: a premise declares a value, it does not build one on demand. If the records it builds differ only by a parameter, move that variation into the factory (a trait for the shared state, a transient for the parameter) and create each record where it is read. If it builds one premise in different flavours, declare one `let` per context or one trait per flavour. If it measures or computes something during the example, extract a helper to `spec/support`. If it defers a call to the unit under test, make the unit the subject and call the method in the example. Do not replace it with a `def` in the spec, a `before` that stores it, or a hash of builders.
 
                 it { expect(builder.call(:shipped)).to be_shipped }
               end
@@ -754,6 +782,95 @@ RSpec.describe RuboCop::Cop::Vicenzo::RSpec::LambdaPremise, :rspec_config do
             RUBY
           end
         end
+
+        context 'and it is invoked inside a block handed to a receiverless call' do
+          it 'registers an offense on the premise definition' do
+            expect_offense(<<~RUBY)
+              describe Report do
+                let(:render) { -> { described_class.new.render } }
+                ^^^^^^^^^^^^ `render` is a method dressed as a premise: [...]
+
+                it { expect(query_count { render.call }).to be <= 3 }
+              end
+            RUBY
+          end
+        end
+
+        context 'and a block handed to an object invokes it with arguments of its own' do
+          it 'registers an offense on the premise definition' do
+            expect_offense(<<~RUBY)
+              describe BotPredictionRetryMetrics do
+                subject(:middleware) { described_class.new }
+
+                let(:execution) { ->(status) { status } }
+                ^^^^^^^^^^^^^^^ `execution` is a method dressed as a premise: [...]
+
+                it { expect(middleware.call(nil, job, 'bot_prediction_retry') { execution.call(:retried) }).to eq(:retried) }
+              end
+            RUBY
+          end
+        end
+
+        context 'and a block handed to an object invokes it with its parameters out of order' do
+          it 'registers an offense on the premise definition' do
+            expect_offense(<<~RUBY)
+              describe Row do
+                let(:builder) { ->(index, name) { build(:row, name: name, position: index) } }
+                ^^^^^^^^^^^^^ `builder` is a method dressed as a premise: [...]
+
+                it { expect(%w[ada grace].each_with_index.map { |name, index| builder.(index, name) }).to all(be_valid) }
+              end
+            RUBY
+          end
+        end
+
+        context 'and a block handed to an object takes a splat parameter' do
+          it 'registers an offense on the premise definition' do
+            expect_offense(<<~RUBY)
+              describe Row do
+                let(:builder) { ->(name, index) { build(:row, name: name, position: index) } }
+                ^^^^^^^^^^^^^ `builder` is a method dressed as a premise: [...]
+
+                it { expect(%w[ada grace].each_with_index.map { |*row| builder.(*row) }).to all(be_valid) }
+              end
+            RUBY
+          end
+        end
+
+        context 'and a block handed to an object does more than invoke it' do
+          it 'registers an offense on the premise definition' do
+            expect_offense(<<~RUBY)
+              describe BotPredictionRetryMetrics do
+                subject(:middleware) { described_class.new }
+
+                let(:execution) { -> { :unchanged } }
+                ^^^^^^^^^^^^^^^ `execution` is a method dressed as a premise: [...]
+
+                it 'returns what the job returned' do
+                  outcome = middleware.call(nil, job, 'bot_prediction_retry') do
+                    Rails.logger.info('running')
+                    execution.call
+                  end
+
+                  expect(outcome).to eq(:unchanged)
+                end
+              end
+            RUBY
+          end
+        end
+
+        context 'and a block handed to an object invokes it with numbered parameters' do # ⚑ assumption 3
+          it 'registers an offense on the premise definition' do
+            expect_offense(<<~RUBY)
+              describe Row do
+                let(:builder) { ->(name) { build(:row, name: name) } }
+                ^^^^^^^^^^^^^ `builder` is a method dressed as a premise: [...]
+
+                it { expect(%w[ada grace].map { builder.(_1) }).to all(be_valid) }
+              end
+            RUBY
+          end
+        end
       end
     end
 
@@ -778,6 +895,18 @@ RSpec.describe RuboCop::Cop::Vicenzo::RSpec::LambdaPremise, :rspec_config do
                 let(:builders) { { shipped: -> { create(:shipment, :shipped) }, pending: -> { create(:shipment) } } }
 
                 it { expect(Shipment.build_all(builders)).to all(be_persisted) }
+              end
+            RUBY
+          end
+        end
+
+        context 'and an element is only forwarded as a block to another object' do
+          it 'registers no offense' do
+            expect_no_offenses(<<~RUBY)
+              describe Shipment do
+                let(:builders) { { shipped: -> { create(:shipment, :shipped) }, pending: -> { create(:shipment) } } }
+
+                it { expect(Shipment.build_with { builders[:shipped].call }).to be_shipped }
               end
             RUBY
           end
