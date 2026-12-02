@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/bvicenzo/rubocop-vicenzo/compare/v0.11.0...v0.12.0) (2026-12-02)
+
+
+### Features
+
+* add Vicenzo/RSpec/LambdaPremise cop ([#61](https://github.com/bvicenzo/rubocop-vicenzo/pull/61)) ([87a11c0](https://github.com/bvicenzo/rubocop-vicenzo/commit/87a11c00f87c2bd299898952293987369e64194d))
+* add Vicenzo/RSpec/SharedPremises cop ([#57](https://github.com/bvicenzo/rubocop-vicenzo/pull/57)) ([f6610f8](https://github.com/bvicenzo/rubocop-vicenzo/commit/f6610f88d66ad6d870802e55b2dad829f87fcbd8))
+
 ## [0.11.0](https://github.com/bvicenzo/rubocop-vicenzo/compare/v0.10.0...v0.11.0) (2026-11-18)
 
 
