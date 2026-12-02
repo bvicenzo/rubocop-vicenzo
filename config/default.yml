@@ -97,7 +97,7 @@ Vicenzo/RSpec/LambdaPremise:
   Exclude:
     - '**/spec/support/**/*'
     - '**/spec/factories/**/*'
-  VersionAdded: '<<next>>'
+  VersionAdded: '0.12.0'
 
 Vicenzo/RSpec/MutatedPremises:
   Description: 'Do not mutate the premises (let, let_it_be, subject) an example starts from.'
@@ -180,7 +180,7 @@ Vicenzo/RSpec/SharedPremises:
   AllowedContexts: []
   Include:
     - '**/spec/**/*.rb'
-  VersionAdded: '<<next>>'
+  VersionAdded: '0.12.0'
 
 Vicenzo/RSpec/SubjectDefinedAsLet:
   Description: 'A let the expectations assert on, in a group declaring no subject, must be declared as the subject.'
