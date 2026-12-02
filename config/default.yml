@@ -88,6 +88,17 @@ Vicenzo/RSpec/IterationInsideExample:
   Severity: warning
   VersionAdded: '0.4.0'
 
+Vicenzo/RSpec/LambdaPremise:
+  Description: 'Do not store a callable in a premise and call it from the spec: a premise declares a value.'
+  Enabled: true
+  Severity: warning
+  Include:
+    - '**/spec/**/*_spec.rb'
+  Exclude:
+    - '**/spec/support/**/*'
+    - '**/spec/factories/**/*'
+  VersionAdded: '<<next>>'
+
 Vicenzo/RSpec/MutatedPremises:
   Description: 'Do not mutate the premises (let, let_it_be, subject) an example starts from.'
   Enabled: true
