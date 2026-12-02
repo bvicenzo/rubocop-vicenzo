@@ -29,3 +29,19 @@ jobs:
           bundler-cache: true
       - name: Run the default task
         run: bundle exec rake
+
+  # The single check the master ruleset requires. It aggregates the whole matrix, so adding or dropping a
+  # Ruby version above does not require touching the ruleset. `always()` makes it run (and fail) when a
+  # matrix job fails or is cancelled; a skipped required check would otherwise count as passing.
+  ci-ok:
+    name: ci-ok
+    runs-on: ubuntu-latest
+    needs: build
+    if: ${{ always() }}
+    steps:
+      - name: Check that every matrix job passed
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          echo "build: $BUILD_RESULT"
+          [ "$BUILD_RESULT" = "success" ]
